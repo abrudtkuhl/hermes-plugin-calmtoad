@@ -5,7 +5,7 @@
 - Calm Toad desktop app 0.30.0 or newer, installed on the same computer as
   Hermes. Download: https://calmtoad.com
 - Python 3.9 or newer to run the plugin's small launcher script
-  (`bin/calmtoad-mcp`). Hermes ships its own Python, but the launcher uses
+  (`bin/calmtoad-mcp.py`). Hermes ships its own Python, but the launcher uses
   `python3` from PATH.
 - macOS or Linux. On Windows, see "Windows" below.
 
@@ -22,11 +22,17 @@ crawls and results need the app open with AI access on.
 If Calm Toad is installed somewhere the launcher does not check, set
 `CALMTOAD_BIN` to the absolute path of the executable in the environment
 Hermes runs in (or in the Hermes profile `.env`), then restart Hermes.
+`CALMTOAD_PREFIX` accepts `~` and must be an absolute path. Values that are
+still an unexpanded `${VAR}` placeholder are ignored.
+
+Note that Calm Toad checks GitHub Releases for app updates when update checks
+are enabled (on by default), and `start_crawl` with `check_external_links: true`
+sends requests to external link hosts.
 
 Check what the launcher finds:
 
 ```bash
-./bin/calmtoad-mcp --locate
+./bin/calmtoad-mcp.py --locate
 ```
 
 Default locations checked:
@@ -39,10 +45,9 @@ Default locations checked:
 
 ## Windows
 
-Windows cannot run the extensionless Python launcher directly. Add a
-same-name server to your Hermes `config.yaml` that points at the executable
-from `Calm-Toad-Windows.zip`. A `config.yaml` server replaces the plugin's
-command:
+Windows cannot run the Python launcher directly. Add a same-name server to
+your Hermes `config.yaml` that points at the executable from
+`Calm-Toad-Windows.zip`. A `config.yaml` server replaces the plugin's command:
 
 ```yaml
 mcp_servers:

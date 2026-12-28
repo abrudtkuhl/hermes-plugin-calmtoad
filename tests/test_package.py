@@ -1,7 +1,6 @@
 """The package loads through Hermes's own portable Agent Plugins v1 reader."""
 
 import json
-import os
 import stat
 from pathlib import Path
 
@@ -9,7 +8,13 @@ import pytest
 
 from conftest import LAUNCHER, PLUGIN_ROOT
 
-agent_plugins = pytest.importorskip("hermes_cli.agent_plugins")
+try:
+    from hermes_cli import agent_plugins
+except Exception as exc:  # pragma: no cover - depends on the developer environment
+    raise RuntimeError(
+        "These tests need a Hermes Agent checkout on sys.path. Set HERMES_AGENT_REPO=/path/to/hermes-agent "
+        "and PYTHONPATH=/path/to/hermes-agent, or run with the hermes-agent virtualenv's Python."
+    ) from exc
 
 
 @pytest.fixture
@@ -20,7 +25,7 @@ def package(tmp_path):
 def test_manifest_loads_without_diagnostics(package):
     assert package.manifest["name"] == "calmtoad"
     assert package.manifest["version"] == "0.1.0"
-    problems = [d for d in package.diagnostics if "unknown" not in str(getattr(d, "message", d))]
+    problems = [f"{d.scope}: {d.message}" for d in package.diagnostics]
     assert problems == [], problems
 
 
@@ -29,6 +34,11 @@ def test_mcp_server_resolves_to_bundled_launcher(package):
     assert Path(server["command"]).resolve() == LAUNCHER.resolve()
     assert server["args"] == []
     assert server["env"]["PLUGIN_ROOT"] == str(PLUGIN_ROOT.resolve())
+
+
+def test_no_hidden_per_server_timeout_override(package):
+    """Without an extension timeout, the user's global MCP call deadline applies."""
+    assert "timeout" not in package.mcp_servers["calmtoad"]
 
 
 def test_launcher_is_executable_source():
@@ -42,7 +52,8 @@ def test_launcher_is_executable_source():
 
 def _spawn_env(package):
     """Environment the MCP stdio child gets, built the way Hermes builds it at spawn."""
-    transport = pytest.importorskip("tools.mcp.transport")
+    from tools.mcp import transport
+
     server = dict(package.mcp_servers["calmtoad"])
     rendered = transport._interpolate_env_vars(server)
     return transport._build_safe_env(rendered.get("env"))
@@ -71,7 +82,7 @@ def test_optional_env_forwarded_when_set(tmp_path, monkeypatch):
 
 def test_skills_are_discovered(package):
     names = sorted(skill.name for skill in package.skills)
-    assert names == ["calmtoad-accessibility-audit", "calmtoad-technical-seo-audit"]
+    assert names == ["accessibility-audit", "technical-seo-audit"]
     for skill in package.skills:
         assert skill.description
 

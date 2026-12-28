@@ -5,7 +5,7 @@ example `mcp__calmtoad__start_crawl`.
 
 | Tool | Required args | Read only | Use it to |
 |---|---|---|---|
-| `start_crawl` | `seed_url`, `request_key` | no | Start a crawl. Options: `page_limit`, `depth`, `capture` (`html` or `browser`), `use_sitemaps`, `check_external_links`, `check_accessibility` (browser only), `extraction_rules`, `urls` |
+| `start_crawl` | `seed_url`, `request_key` | no | Start a crawl. Options: `page_limit`, `depth`, `capture` (`html` or `browser`), `use_sitemaps`, `check_external_links` (also requests external hosts; ask first), `check_accessibility` (browser only), `extraction_rules`, `urls` |
 | `get_crawl_status` | `request_id` | yes | Long-poll a crawl with `wait_seconds` (up to 30) until `done` |
 | `cancel_crawl` | `request_id` | no | Ask Calm Toad to stop a running crawl |
 | `list_runs` | none | yes | Find the current run and up to three replaced runs |
@@ -14,7 +14,7 @@ example `mcp__calmtoad__start_crawl`.
 | `list_findings` | `run_id` | yes | Findings, filtered by `category` or `filter`, paginated |
 | `get_finding_evidence` | `run_id`, `finding_id` | yes | URL evidence for one finding, paginated |
 | `get_audit_report` | `run_id` | yes | Markdown audit report inline |
-| `export_agent_brief` | `run_id`, `format` | yes | Compact Markdown or JSON brief inline |
+| `export_agent_brief` | `run_id`, `format` (`"markdown"` or `"json"`) | yes | Compact Markdown or JSON brief inline |
 | `list_pages` | `run_id` | yes | Captured page inventory, paginated |
 | `list_links` | `run_id` | yes | Anchor occurrences; `findings_only: true` for failing checks |
 | `compare_runs` | `baseline_run_id`, `current_run_id` | yes | Compare two retained runs |

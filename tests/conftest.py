@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-LAUNCHER = PLUGIN_ROOT / "bin" / "calmtoad-mcp"
+LAUNCHER = PLUGIN_ROOT / "bin" / "calmtoad-mcp.py"
 
 HERMES_REPO = os.environ.get("HERMES_AGENT_REPO")
 if HERMES_REPO and HERMES_REPO not in sys.path:
@@ -13,12 +13,10 @@ if HERMES_REPO and HERMES_REPO not in sys.path:
 
 
 def real_calmtoad() -> str | None:
-    """A Calm Toad executable with --mcp-stdio, from CALMTOAD_TEST_BIN or the downloaded release."""
-    candidates = [os.environ.get("CALMTOAD_TEST_BIN")]
-    candidates.append("/workspace/hermes-work/calmtoad-release/Calm Toad/Calm Toad")
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
-            return candidate
+    """A Calm Toad executable with --mcp-stdio, from CALMTOAD_TEST_BIN."""
+    candidate = os.environ.get("CALMTOAD_TEST_BIN")
+    if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+        return candidate
     return None
 
 

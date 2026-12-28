@@ -3,7 +3,7 @@
   "mcpServers": {
     "calmtoad": {
       "type": "stdio",
-      "command": "./bin/calmtoad-mcp",
+      "command": "./bin/calmtoad-mcp.py",
       "args": [],
       "env": {
         "CALMTOAD_BIN": "${CALMTOAD_BIN}",

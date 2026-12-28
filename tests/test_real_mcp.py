@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -9,12 +10,6 @@ import pytest
 
 from conftest import LAUNCHER
 
-EXPECTED_TOOLS = {
-    "start_crawl", "get_crawl_status", "list_runs", "cancel_crawl", "get_crawl_status",
-    "get_crawl_summary", "list_findings", "get_finding_evidence", "get_audit_report",
-    "list_pages", "list_links", "compare_runs", "export_crawl", "next_actions",
-    "check_bot_access", "export_agent_brief", "get_export_status", "get_seo_skill",
-}
 EXPECTED_TOOLS = {
     "start_crawl", "get_crawl_status", "list_runs", "cancel_crawl", "get_crawl_summary",
     "list_findings", "get_finding_evidence", "get_audit_report", "list_pages", "list_links",
@@ -86,8 +81,7 @@ def server(calmtoad_bin, tmp_path):
 def test_initialize_through_launcher(server):
     reply = server.initialize()
     result = reply["result"]
-    assert result["serverInfo"]["name"].lower().replace(" ", "").startswith("calmtoad") or \
-        "calm" in json.dumps(result["serverInfo"]).lower()
+    assert result["serverInfo"]["name"] == "calmtoad-desktop-mcp"
     assert "tools" in result["capabilities"]
 
 
@@ -95,7 +89,7 @@ def test_lists_all_calmtoad_tools(server):
     server.initialize()
     tools = server.request("tools/list")["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert EXPECTED_TOOLS <= names, EXPECTED_TOOLS - names
+    assert names == EXPECTED_TOOLS, names ^ EXPECTED_TOOLS
     by_name = {tool["name"]: tool for tool in tools}
     assert by_name["start_crawl"]["annotations"]["readOnlyHint"] is False
     assert by_name["get_crawl_summary"]["annotations"]["readOnlyHint"] is True
@@ -121,23 +115,44 @@ def test_seo_skill_guides_are_available_without_the_app(server):
     result = reply["result"]
     assert not result.get("isError")
     names = {s["name"] for s in result["structuredContent"]["data"]["skills"]}
-    assert "technical-seo-audit" in names or "technical-seo-audit" in json.dumps(result)
-    assert "technical-seo-audit" in json.dumps(result)
+    assert "technical-seo-audit" in names
+
+
+def _schema_property_names(schema) -> set[str]:
+    names: set[str] = set()
+    if isinstance(schema, dict):
+        props = schema.get("properties")
+        if isinstance(props, dict):
+            for key, value in props.items():
+                names.add(key)
+                names |= _schema_property_names(value)
+        for key in ("items", "additionalProperties"):
+            if isinstance(schema.get(key), dict):
+                names |= _schema_property_names(schema[key])
+    elif isinstance(schema, list):
+        for item in schema:
+            names |= _schema_property_names(item)
+    return names
 
 
 def test_skill_docs_only_name_real_tools(server):
     from conftest import PLUGIN_ROOT
 
     server.initialize()
-    names = {tool["name"] for tool in server.request("tools/list")["result"]["tools"]}
-    import re
+    tools = server.request("tools/list")["result"]["tools"]
+    names = {tool["name"] for tool in tools}
+    argument_names: set[str] = set()
+    for tool in tools:
+        argument_names |= _schema_property_names(tool.get("inputSchema"))
     docs = list((PLUGIN_ROOT / "skills").rglob("*.md"))
     assert docs
-    mentioned = set()
+    mentioned: set[str] = set()
     for doc in docs:
-        mentioned |= set(re.findall(r"`([a-z]+(?:_[a-z]+)+)`", doc.read_text()))
-    argument_names = {"check_accessibility", "check_external_links", "export_request_id", "next_cursor"}
+        for token in re.findall(r"`([A-Za-z0-9_:.-]+)`", doc.read_text()):
+            token = token.removeprefix("mcp__calmtoad__")
+            if re.fullmatch(r"[a-z]+(?:_[a-z]+)+", token):
+                mentioned.add(token)
+    assert names <= mentioned, names - mentioned
     tool_like = {m for m in mentioned if m.split("_")[0] in {
         "start", "get", "list", "cancel", "compare", "export", "next", "check"}} - argument_names
-    assert tool_like, "docs should mention tools"
     assert tool_like <= names, tool_like - names

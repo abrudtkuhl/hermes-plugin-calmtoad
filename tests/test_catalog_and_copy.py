@@ -1,30 +1,33 @@
 """Publishing metadata, copy rules, and Hermes admission validation."""
 
 import os
-import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-from conftest import PLUGIN_ROOT
+from conftest import HERMES_REPO, LAUNCHER, PLUGIN_ROOT
 
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".toml", ".py", ""}
 
 
 def plugin_files():
     for path in PLUGIN_ROOT.rglob("*"):
-        if path.is_file() and "__pycache__" not in path.parts and ".pytest_cache" not in path.parts:
-            yield path
+        if not path.is_file():
+            continue
+        rel = path.relative_to(PLUGIN_ROOT)
+        if any(part.startswith(".") for part in rel.parts) or "__pycache__" in rel.parts:
+            continue
+        yield path
 
 
 def test_no_em_or_en_dashes_in_plugin_copy():
     offenders = []
     for path in plugin_files():
-        if path.suffix in TEXT_SUFFIXES or path.name == "calmtoad-mcp":
-            text = path.read_text(encoding="utf-8")
+        if path.suffix in TEXT_SUFFIXES or path.name == "calmtoad-mcp.py":
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
             if "\u2014" in text or "\u2013" in text:
                 offenders.append(str(path.relative_to(PLUGIN_ROOT)))
     assert offenders == []
@@ -50,13 +53,27 @@ def test_manifest_points_at_the_public_repository():
     assert "<REPO_URL>" not in readme and "<COMMIT_SHA>" not in readme
 
 
-def test_hermes_cli_validate_passes():
-    hermes = shutil.which("hermes", path=str(Path(os.sys.executable).parent)) or shutil.which("hermes")
-    if not hermes:
-        pytest.skip("hermes CLI not on PATH")
+def test_launcher_is_scanned_as_code_by_hermes():
+    """The launcher is the package's only executable code; Hermes must treat it as code."""
+    from hermes_cli.plugins_install_scan import CODE_FILE_EXTENSIONS
+
+    assert LAUNCHER.suffix.lower() in CODE_FILE_EXTENSIONS
+
+
+def _hermes_env() -> dict:
     env = dict(os.environ)
-    result = subprocess.run([hermes, "plugins", "validate", str(PLUGIN_ROOT)],
-                            capture_output=True, text=True, env=env, timeout=120)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "Validation passed" in result.stdout
-    assert "security scan" in result.stdout and "safe" in result.stdout
+    if HERMES_REPO:
+        existing = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = HERMES_REPO + (os.pathsep + existing if existing else "")
+    return env
+
+
+def test_hermes_cli_validate_passes():
+    result = subprocess.run(
+        [sys.executable, "-m", "hermes_cli.main", "plugins", "validate", str(PLUGIN_ROOT)],
+        capture_output=True, text=True, env=_hermes_env(), timeout=120,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "Validation passed" in result.stdout, output
+    assert "security scan" in result.stdout and "safe" in result.stdout, output

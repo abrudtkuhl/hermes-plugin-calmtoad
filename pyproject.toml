@@ -2,7 +2,7 @@
 name = "calmtoad-hermes-plugin"
 version = "0.1.0"
 description = "Hermes Agent plugin that connects to the Calm Toad desktop app's local MCP server."
-requires-python = ">=3.11"
+requires-python = ">=3.9"
 license = { text = "MIT" }
 dependencies = []
 

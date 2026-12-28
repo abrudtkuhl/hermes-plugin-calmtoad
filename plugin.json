@@ -21,14 +21,5 @@
     "aeo",
     "mcp",
     "local"
-  ],
-  "extensions": {
-    "com.nousresearch.hermes": {
-      "servers": {
-        "calmtoad": {
-          "timeout": 120
-        }
-      }
-    }
-  }
+  ]
 }
