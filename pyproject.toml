@@ -1,0 +1,10 @@
+[project]
+name = "calmtoad-hermes-plugin"
+version = "0.1.0"
+description = "Hermes Agent plugin that connects to the Calm Toad desktop app's local MCP server."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "calmtoad": {
+      "type": "stdio",
+      "command": "./bin/calmtoad-mcp",
+      "args": [],
+      "env": {
+        "CALMTOAD_BIN": "${CALMTOAD_BIN}",
+        "CALMTOAD_DATA_DIR": "${CALMTOAD_DATA_DIR}",
+        "CALMTOAD_PREFIX": "${CALMTOAD_PREFIX}",
+        "XDG_CONFIG_HOME": "${XDG_CONFIG_HOME}"
+      }
+    }
+  }
+}

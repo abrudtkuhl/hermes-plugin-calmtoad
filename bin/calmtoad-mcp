@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Find the installed Calm Toad desktop executable and run its stdio MCP server.
+
+Hermes starts this launcher from mcp.json as `./bin/calmtoad-mcp`. The launcher
+looks for the Calm Toad executable that the user installed, then replaces itself
+with `<calmtoad> --mcp-stdio`, so stdin, stdout and stderr pass straight
+through to Calm Toad's own MCP adapter.
+
+It never downloads, installs, or updates anything, and it makes no network
+requests. If Calm Toad cannot be found it prints one JSON-RPC error that names
+the fix, then exits.
+
+Search order:
+  1. CALMTOAD_BIN, when set (absolute path to the executable). A bad value is an
+     error, not a silent fallback.
+  2. `calmtoad` on PATH (the Linux installer links ~/.local/bin/calmtoad).
+  3. The default install locations for this operating system.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+MCP_ARGS = ["--mcp-stdio"]
+
+
+def _home() -> Path:
+    return Path(os.path.expanduser("~"))
+
+
+def candidate_paths(platform: str, env: dict) -> list[Path]:
+    """Default install locations, in priority order, for *platform* (sys.platform)."""
+    home = Path(env.get("HOME") or env.get("USERPROFILE") or str(_home()))
+    if platform == "darwin":
+        return [
+            Path("/Applications/Calm Toad.app/Contents/MacOS/calmtoad"),
+            home / "Applications/Calm Toad.app/Contents/MacOS/calmtoad",
+        ]
+    if platform.startswith("linux") or platform.startswith("freebsd"):
+        paths = [home / ".local/bin/calmtoad"]
+        prefixes = []
+        if env.get("CALMTOAD_PREFIX"):
+            prefixes.append(Path(env["CALMTOAD_PREFIX"]))
+        prefixes.append(home / ".local/opt")
+        for prefix in prefixes:
+            paths.append(prefix / "calmtoad/Calm Toad/Calm Toad")
+        paths.append(Path("/usr/local/bin/calmtoad"))
+        return paths
+    if platform in ("win32", "cygwin"):
+        paths = []
+        for var in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"):
+            base = env.get(var)
+            if base:
+                paths.append(Path(base) / "Programs/Calm Toad/Calm Toad.exe")
+                paths.append(Path(base) / "Calm Toad/Calm Toad.exe")
+        paths.append(home / "Downloads/Calm Toad/Calm Toad.exe")
+        return paths
+    return []
+
+
+def _is_executable(path: Path, platform: str) -> bool:
+    try:
+        if not path.is_file():
+            return False
+    except OSError:
+        return False
+    if platform in ("win32", "cygwin"):
+        return True
+    return os.access(path, os.X_OK)
+
+
+def find_calmtoad(platform: str | None = None, env: dict | None = None) -> tuple[Path | None, list[str]]:
+    """Return (executable, searched) where searched lists what was tried."""
+    platform = platform or sys.platform
+    env = dict(os.environ if env is None else env)
+    searched: list[str] = []
+
+    override = env.get("CALMTOAD_BIN", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        searched.append(f"CALMTOAD_BIN={override}")
+        if not path.is_absolute():
+            return None, searched + ["CALMTOAD_BIN must be an absolute path"]
+        if _is_executable(path, platform):
+            return path, searched
+        return None, searched + ["CALMTOAD_BIN is not an executable file"]
+
+    on_path = shutil.which("calmtoad", path=env.get("PATH"))
+    searched.append("calmtoad on PATH")
+    if on_path and _is_executable(Path(on_path), platform):
+        return Path(on_path), searched
+
+    for candidate in candidate_paths(platform, env):
+        searched.append(str(candidate))
+        if _is_executable(candidate, platform):
+            return candidate, searched
+    return None, searched
+
+
+def not_found_message(searched: list[str]) -> str:
+    return (
+        "Calm Toad was not found on this computer. Install it from "
+        "https://calmtoad.com (Mac and Linux: the install command on that page; "
+        "Windows: Calm-Toad-Windows.zip), or set CALMTOAD_BIN to the absolute "
+        "path of the Calm Toad executable and restart Hermes. Looked in: "
+        + "; ".join(searched)
+    )
+
+
+def _report_not_found(searched: list[str]) -> int:
+    message = not_found_message(searched)
+    print(f"calmtoad-mcp launcher: {message}", file=sys.stderr, flush=True)
+    # Answer the client's initialize request with a JSON-RPC error so the
+    # failure is visible instead of a bare "server exited".
+    try:
+        line = sys.stdin.readline()
+        request = json.loads(line) if line.strip() else None
+    except (OSError, ValueError):
+        request = None
+    if isinstance(request, dict) and "id" in request:
+        reply = {"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32000, "message": message}}
+        print(json.dumps(reply), flush=True)
+    return 127
+
+
+def main(argv: list[str]) -> int:
+    if argv[1:] == ["--locate"]:
+        found, searched = find_calmtoad()
+        print(json.dumps({"found": str(found) if found else None, "searched": searched}, indent=2))
+        return 0 if found else 1
+    found, searched = find_calmtoad()
+    if found is None:
+        return _report_not_found(searched)
+    command = [str(found), *MCP_ARGS]
+    if os.name == "nt":
+        import subprocess
+
+        return subprocess.call(command)
+    os.execv(str(found), command)
+    return 1  # unreachable
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
